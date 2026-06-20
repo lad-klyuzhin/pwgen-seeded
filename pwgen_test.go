@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -80,5 +82,39 @@ func TestNormalizeCharsetDropsDuplicates(t *testing.T) {
 	}
 	if got != "abc" {
 		t.Fatalf("want abc, got %q", got)
+	}
+}
+
+func TestWriteJSONRoundTrip(t *testing.T) {
+	res := Result{Seed: 5, Length: 8, Charset: "ab", Passwords: []string{"abababab"}}
+	var buf bytes.Buffer
+	if err := WriteJSON(&buf, res); err != nil {
+		t.Fatalf("write failed: %v", err)
+	}
+	var decoded Result
+	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if decoded.Seed != 5 || decoded.Length != 8 || len(decoded.Passwords) != 1 {
+		t.Fatalf("unexpected round trip: %+v", decoded)
+	}
+}
+
+func TestRunPrintsPasswords(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := run([]string{"--length", "10", "--count", "2", "--seed", "4"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("want exit 0, got %d (%s)", code, errOut.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 || len(lines[0]) != 10 {
+		t.Fatalf("unexpected output %q", out.String())
+	}
+}
+
+func TestRunRejectsUnknownFlag(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"--nope"}, &out, &errOut); code != 2 {
+		t.Fatalf("want exit 2, got %d", code)
 	}
 }
